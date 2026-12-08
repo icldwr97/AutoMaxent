@@ -1,0 +1,194 @@
+# AutoMaxent: design note on null tests, spatial validation and data sources
+
+*Status: design proposal, December 2026. No code has yet been changed. This note should be agreed before implementation begins, and implementation should start from the latest version of the repository.*
+
+---
+
+## 1. Motivation
+
+Fourcade, Besnard and Secondi (2017) fitted MaxEnt models for 509 European species using either real climatic and topographic predictors or pseudo-predictors derived from twenty classical paintings projected onto Europe. Models built from paintings were routinely classified as good by AUC and TSS, and in approximately 30% of species they scored higher than models built from real predictors. The explanation is that occurrence records are spatially clustered, and any spatially smooth surface can separate clustered presences from background points. Conventional evaluation statistics therefore cannot distinguish a biologically meaningful model from one that merely reproduces spatial structure. The gap between real and pseudo-predictors was widest under spatial block partitioning (a mean AUC advantage of 6.5%, against 4.2% under random partitioning), and the authors recommend that predictors be chosen on ecological grounds and that models be judged on their transferability to distant areas.
+
+AutoMaxent currently evaluates models on a random 30% hold-out (`randomtestpoints`), selects predictors on statistical criteria alone (VIF < 5, |r| < 0.7), and compares candidates against a null model built by scattering presences at random. The last of these addresses a different question from that posed by Fourcade et al.: it destroys the clustering of the points, and real clustered data will almost always outperform it. The pipeline thus has no means of asking how much of a model's apparent performance reflects the species' ecology rather than the spatial structure of its records.
+
+The proposals below aim to make that question answerable for every species, and to pair each analytical step with a simple diagnostic figure.
+
+---
+
+## 2. Agreed changes
+
+### 2.1 Replace `dismo::maxent` with `maxnet`
+
+`maxnet` (Phillips et al. 2017) fits the MaxEnt model through `glmnet` in R and removes the dependency on Java and `rJava`, which is fragile on personal machines and on clusters. ENMeval 2 (Kass et al. 2021) supports `maxnet` directly and already provides spatial partitions, AICc, the continuous Boyce index and parallel tuning. Wrapping ENMeval 2, rather than maintaining the bespoke tuning loop in `auto_MaxEnt.R`, is likely to be the simpler route and should be evaluated first.
+
+### 2.2 Spatial block cross-validation
+
+A new argument, `partition = c("random", "block", "checkerboard")`, will control how presences and background points are split into training and test sets (ENMeval `get.block`, `get.checkerboard`; Radosavljevic & Anderson 2014; Roberts et al. 2017). Background points are split into the same spatial units as presences. `"random"` remains the default so that existing results are reproducible.
+
+*Figure:* a map of the partitions, and a scatter plot of each candidate model's score under random partitioning against its score under block partitioning.
+
+---
+
+## 3. The null test (principal new component)
+
+### 3.1 What a fake predictor must preserve
+
+Matching the mean and standard deviation of real predictors achieves little, because MaxEnt rescales every predictor internally. A pseudo-predictor set is a fair comparison only if it matches what a flexible model can exploit:
+
+1. the spatial structure of each layer (its autocorrelation, or equivalently its power spectrum);
+2. the correlation structure among layers, which fixes the effective number of independent dimensions;
+3. approximately, the marginal distribution of each layer, which affects hinge and threshold features.
+
+Inverting the *values* of a layer is not a null, because a flexible model simply learns the opposite response. Displacing the layer, or the points, in space is a null.
+
+### 3.2 A ladder of nulls
+
+Each null preserves some properties of the data and destroys exactly one link. Running them together decomposes a model's score into its sources.
+
+| Null | Preserved | Destroyed | Question answered |
+|---|---|---|---|
+| **A. Spectrum-matched surrogates** (IAAFT; Theiler et al. 1992; Schreiber & Schmitz 1996) | Autocorrelation and marginal distribution of each layer; correlations between layers (same random phases applied to all layers) | Any real relationship between environment and species | What score does any environment with this spatial structure earn? |
+| **B. Rigid displacement of the points** (torus translation or rotation; Harms et al. 2001) | The environment exactly; the clustering of the point pattern | Alignment of points with the environment | Does the real placement of the records matter, given their clustering? Displacing points rather than maps avoids rotating land onto sea. |
+| **C. Location only** | Points and background | Environment altogether (predictors are coordinates or spatial eigenvectors) | Does the environment add anything beyond where the records lie? (Bahn & McGill 2007) |
+| **D. Recording effort** | The pipeline | Species identity (model fitted to all records of the target group) | Is the model describing the species, or where its group is recorded? |
+
+Null B should replace the current random-scatter null in `Auto_maxent()`.
+
+### 3.3 Quantities reported
+
+- **Real signal:** the real model's score minus the upper (e.g. 95th) percentile of the surrogate scores (null A), reported for AUC, TSS and the Boyce index, with an empirical p-value.
+- **Autocorrelation inflation:** the surrogate scores under random partitioning minus those under block partitioning. Surrogates should collapse under block partitioning; the size of the collapse measures how much of a random-partition score reflects autocorrelation alone. This reproduces the central result of Fourcade et al. for each species individually.
+- **Variable-level importance:** each predictor replaced in turn by its own surrogate while the others remain real. A predictor justifies its inclusion only if it outperforms a matched random layer.
+- **Selection on the margin over the null:** candidate settings (feature classes, regularisation multiplier) are ranked by the gap between real and surrogate scores rather than by the raw score. Complex settings also score well on surrogates, so this criterion penalises fitting spatial structure rather than biology. To our knowledge this criterion has not been used in SDM tuning and should be tested by simulation before adoption.
+
+*Figures:* a histogram of null scores with the real score marked, for each null; real against surrogate scores under random and block partitioning; per-variable real-minus-surrogate contributions.
+
+### 3.4 Practical considerations
+
+- Surrogates are generated on the full rectangular grid and then masked, so that coastlines and missing cells do not distort the spectrum. Non-stationary layers (e.g. elevation in mountainous regions) are imperfectly matched by Fourier surrogates; null B is the complementary check, since it leaves the environment untouched.
+- Displacement and rotation should be carried out in a projected coordinate system, with rejection of placements that fall outside the study area.
+- The number of surrogates (perhaps 99) multiplied by the number of candidate settings makes this the most expensive step. It is embarrassingly parallel and is the main reason for the restructuring in section 7.
+- The behaviour of all nulls should first be checked on simulated species with a known niche, so that the expected outcome is established before real data are used.
+
+---
+
+## 4. Data sources and record quality
+
+### 4.1 A bounding-box downloader
+
+A single GBIF download (`rgbif::occ_download`, which returns a citable DOI) at the level of the target group (e.g. order Rodentia) within a bounding box would supply three things at once: the records of the target species; the target-group background (section 4.2); and the number of species recorded per sampling event (section 4.3).
+
+### 4.2 Related species as pseudo-absences
+
+Using records of related species as background or pseudo-absences is target-group background sampling (Phillips et al. 2009). It corrects for sampling bias by conditioning on places where someone was recording animals of this kind. It does not introduce effects of one species on another, which would require the other species' occurrence as a predictor or a joint model. Survey sites at which the target was not reported are informative for systematic trapping, but non-detection is not absence; treating these sites as background rather than as true absences is the safer default.
+
+### 4.3 Filtering to multi-species events
+
+Records from events in which several species were recorded are more likely to derive from systematic surveys, and list length is an established proxy for effort (Szabo et al. 2010; Isaac et al. 2014). A hard filter would, however, preferentially remove records of rare species and museum specimens, which are often single-species records but of high quality. The proposal is to treat list length as a quality tier and to report results with and without the filter.
+
+---
+
+## 5. The trade-off between knowledge and fit
+
+### 5.1 Rationale
+
+Selecting models by AUC or the Boyce index, in the absence of strong independent validation data, does not identify the biologically correct model. It identifies the model that best fits the combination of biological signal and sampling bias in the records, and section 3 shows that these scores cannot separate the two. The fit-based choice is therefore not a neutral default. It is a decision to trust the biases of the data over what is already known about the species. Knowledge-guided machine learning treats domain knowledge as an input to model building, alongside the data, rather than as a check applied afterwards. This section brings that principle into AutoMaxent in a form compatible with semi-automation.
+
+For terrestrial vertebrates, the IUCN habitat classifications, translated to land cover through the global habitat map of Jung et al. (2020) and the crosswalk of Lumbierres et al. (2022), are among the most independent sources of information available. They rest on expert assessment and a land-cover product derived from remote sensing, and their biases differ in kind from those of opportunistic occurrence records. Agreement between a model and these data is therefore informative precisely because the two are unlikely to share the same errors. Users may supply their own habitat table for taxa outside the IUCN assessments.
+
+### 5.2 What is computed
+
+The test runs without user intervention and is reported for every species.
+
+- **Two scores for every candidate model.** *Fit* is the Boyce index under block partitioning (section 2.2). *Knowledge concordance* is the rank correlation, across cells of the accessible area, between predicted suitability and the fraction of each cell covered by habitat classed as suitable. Measuring the fraction at the model's own grain avoids expecting a coarse climatic model to resolve fine-grained land cover.
+- **The trade-off front.** The set of candidates that cannot be improved on one score without loss on the other.
+- **An automatic choice on the front.** The knee point: the candidate furthest from the straight line joining the best-fit and best-concordance ends of the front. This is a standard rule in multi-objective optimisation and requires no user-set weight or threshold.
+- **A divergence diagnostic.** The loss of fit and gain in concordance between the best-fit model and the knee model, and the correlation between their prediction maps. A small loss of fit for a large gain in concordance suggests that the best-fit model was fitting sampling bias. A gain in concordance obtainable only by a collapse in fit suggests that the habitat information, or the choice of predictors, is wrong for that species.
+- **A null for concordance.** The concordance scores of the surrogate models of section 3, so that agreement with habitat is shown not to arise trivially (for example, from any model that favours lowland areas coinciding with a common habitat class).
+
+*Figure:* fit against concordance for all candidates, with the front, the best-fit model, the knee model and the surrogate cloud marked.
+
+### 5.3 Reporting first, selection after testing
+
+By default the test is reported but does not alter model selection. An argument such as `select_by = c("fit", "knee")` allows the knee model to be selected once the approach has been shown to be useful. The evidence for that comes from two tests:
+
+1. **Simulated species** with a known niche and deliberately imposed sampling bias (for example, records concentrated near roads and towns), with habitat information derived from the true niche at differing levels of error. The question is whether the knee model recovers the true niche more closely than the best-fit model, and how much error in the habitat information can be tolerated before it does not.
+2. **Real species evaluated on PREDICTS sites** (section 6), which are independent of both GBIF and the habitat layers.
+
+### 5.4 Constraints
+
+- Knowledge used to select a model cannot then serve as evidence that the model is correct. Validation must come from block partitioning, the null tests and PREDICTS.
+- Concordance is an independent criterion only if land cover is not itself among the predictors.
+- Selection is the weakest point at which to introduce knowledge. Stronger options, which act during fitting, include an area-of-habitat mask or offset, constraints on the shape of response curves, and priors on coefficients. These are candidates for later development.
+
+---
+
+## 6. Independent validation with PREDICTS
+
+All checks above compare presences with background points. The PREDICTS database (Hudson et al. 2014, 2017) contains site-level records from published surveys, including zero abundances for taxa that a study sampled but did not find. Within a study, these provide genuine presence/absence data and allow a test that background-based evaluation cannot.
+
+- **Hold-out:** the most reliable PREDICTS sites, defined by coordinate precision (maximum linear extent) and sampling effort, form an independent test set.
+- **Overlap with GBIF:** some PREDICTS source studies have also been published to GBIF. Records must be matched on species, coordinates and date, and any matches removed from training before PREDICTS is used for testing. The extent of overlap is itself worth reporting.
+- **Absences are study-specific:** a zero is meaningful only for taxa within the sampling scope of that study.
+- **Biases:** PREDICTS sites were chosen to contrast land uses, are concentrated in Europe and date mainly from the 2000s. The test therefore assesses the ranking of sites along land-use gradients rather than performance across the whole range.
+
+PREDICTS also provides a stronger criterion for the null test: whether the real model outperforms its nulls on independent survey sites, as well as under block partitioning.
+
+---
+
+## 7. Restructuring for clusters and parallel use
+
+- One species per function call, returning a compact object, with a separate driver script that accepts a cluster array index (e.g. SLURM).
+- Parallelism over species, surrogates and candidate settings, using `future`/`furrr` or ENMeval's built-in options rather than MaxEnt's Java threads.
+- Removal of in-function package installation; dependencies declared once.
+
+### Issues identified in the current code
+
+These should be fixed whichever route is chosen.
+
+- `auto_MaxEnt.R`, section 6.1.2: `mod.dat[-c(obs_index_null==1),]` converts a logical vector to 0 and −1 and therefore removes only the first row; the null model's background still contains its own presences.
+- `raw_preds` is defined only when the background predictions do not sum exactly to 1, so AICc may be computed from a stale or undefined object.
+- Model folders are built with `paste(..., sep = "\\")`, which produces invalid paths on macOS and Linux, including most clusters.
+- Model evaluation uses a random hold-out only (addressed by section 2.2).
+
+---
+
+## 8. Proposed order of work
+
+1. Update the local repository to the latest version.
+2. Migrate to `maxnet`, preferably by wrapping ENMeval 2, and fix the issues listed in section 7.
+3. Add spatial partitioning (section 2.2).
+4. Build the null ladder (section 3) and test it on simulated species with known niches.
+5. Write the GBIF downloader and target-group background (section 4).
+6. Add the knowledge-versus-fit test (section 5), reported only, and PREDICTS validation (section 6); test on simulated species whether knee selection should become an option.
+7. Restructure for cluster use (section 7), if not already achieved through step 2.
+
+## 9. Open questions
+
+- Should selection on the margin over the null (section 3.3) replace AICc, or be reported alongside it?
+- How many surrogates are needed for a stable percentile at acceptable cost?
+- Is the target-group level for background (genus, family, order) a fixed choice or a user option?
+- What precision threshold defines a "reliable" PREDICTS site?
+- Is the knee point the best automatic rule on the knowledge–fit front, and how much error in the habitat information can it tolerate?
+
+---
+
+## References
+
+- Bahn, V. & McGill, B. J. (2007) Can niche-based distribution models outperform spatial interpolation? *Global Ecology and Biogeography*, 16, 733–742.
+- Fourcade, Y., Besnard, A. G. & Secondi, J. (2018; online 2017) Paintings predict the distribution of species, or the challenge of selecting environmental predictors and evaluation statistics. *Global Ecology and Biogeography*, 27, 245–256.
+- Harms, K. E., Condit, R., Hubbell, S. P. & Foster, R. B. (2001) Habitat associations of trees and shrubs in a 50-ha neotropical forest plot. *Journal of Ecology*, 89, 947–959.
+- Hudson, L. N. et al. (2014) The PREDICTS database. *Ecology and Evolution*, 4, 4701–4735.
+- Hudson, L. N. et al. (2017) The database of the PREDICTS project. *Ecology and Evolution*, 7, 145–188.
+- Isaac, N. J. B. et al. (2014) Statistics for citizen science: extracting signals of change from noisy ecological data. *Methods in Ecology and Evolution*, 5, 1052–1060.
+- Jung, M. et al. (2020) A global map of terrestrial habitat types. *Scientific Data*, 7, 256.
+- Kass, J. M. et al. (2021) ENMeval 2.0. *Methods in Ecology and Evolution*, 12, 1602–1608.
+- Lumbierres, M. et al. (2022) Translating habitat class to land cover to map area of habitat of terrestrial vertebrates. *Conservation Biology*, 36, e13851.
+- Phillips, S. J. et al. (2009) Sample selection bias and presence-only distribution models. *Ecological Applications*, 19, 181–197.
+- Phillips, S. J. et al. (2017) Opening the black box: an open-source release of Maxent. *Ecography*, 40, 887–893.
+- Radosavljevic, A. & Anderson, R. P. (2014) Making better Maxent models of species distributions. *Journal of Biogeography*, 41, 629–643.
+- Roberts, D. R. et al. (2017) Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40, 913–929.
+- Schreiber, T. & Schmitz, A. (1996) Improved surrogate data for nonlinearity tests. *Physical Review Letters*, 77, 635–638.
+- Szabo, J. K. et al. (2010) Regional avian species declines estimated from volunteer-collected long-term data using List Length Analysis. *Ecological Applications*, 20, 2157–2169.
+- Theiler, J. et al. (1992) Testing for nonlinearity in time series: the method of surrogate data. *Physica D*, 58, 77–94.
+
+*Citation details should be checked against the sources before this note is circulated.*
