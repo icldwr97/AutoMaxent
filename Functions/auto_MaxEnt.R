@@ -617,7 +617,7 @@ Auto_maxent<-function(
                                path=rx)
     
     # 6.1.2 Get the AICc of the random (null) model ----
-    xraw <- predict(null.maxent,mod.dat[-c(obs_index_null==1),],args="raw")
+    xraw <- predict(null.maxent,mod.dat[obs_index_null==0,],args="raw") # FIX: background rows (was -c(obs_index_null==1), which only dropped row 1)
     
     # Standarize the predictions if the sum of the background raw predictinos is not close to 1
     if(sum(xraw)!=1){
