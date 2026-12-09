@@ -75,8 +75,9 @@ if (length(cmd_args) == 2) {
   local_stack <- rast("/Users/david.redding/Documents/Documents/andes/Resample_rast.tif")
   bio_w       <- local_stack[[grep("_bio_[0-9]+$", names(local_stack))]]
 
-  # Background points are drawn before Auto_maxent() sets its own seed (seed.r),
-  # so without this the two runs get different backgrounds and are not comparable.
+  # Before commit "Seed the background sampling", background points were drawn
+  # before Auto_maxent() set its own seed (seed.r), so this was needed for the two
+  # runs to share a background. The before code (7d67dda) still needs it.
   set.seed(1)
 
   run_time <- system.time({

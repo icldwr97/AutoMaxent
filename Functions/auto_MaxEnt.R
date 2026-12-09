@@ -165,6 +165,7 @@ Auto_maxent<-function(
     }
   
   # 2. Generate the background data and extract the environmental information ----
+  set.seed(seed.r) # NEW: seed the background sampling too, so the same call gives the same background points (the seed at 4.1 still resets the model loop)
   # Get the number of background points
   if(n_bk=="AUTO"){
     # With the AUTO parameter we are going to sample the study area until we find a number of background points that represents the
