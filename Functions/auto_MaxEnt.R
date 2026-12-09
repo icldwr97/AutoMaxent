@@ -487,9 +487,8 @@ Auto_maxent<-function(
         
         # Standarize the predictions if the sum of the background raw predictions is not close to 1
         
-        if(sum(xraw)!=1){
-          raw_preds <- predict(Train.m,mod.dat[c(Train_index),],args="raw")/sum(xraw)
-        }
+        # FIX: always rescale (dividing by 1 is harmless); the old if() left raw_preds undefined, or stale from the previous model, when sum(xraw)==1
+        raw_preds <- predict(Train.m,mod.dat[c(Train_index),],args="raw")/sum(xraw)
         
         # Get the number of non-cero parameters (lambda) for each model
         # Read lambdas file
@@ -523,9 +522,8 @@ Auto_maxent<-function(
         
         # Standarize the predictions if the sum of the background raw predictinos is not close to 1
         
-        if(sum(xraw)!=1){
-          raw_preds <- predict(Train.m,mod.dat[c(Train_index),],args="raw")/sum(xraw)
-        }
+        # FIX: always rescale (dividing by 1 is harmless); the old if() left raw_preds undefined, or stale from the previous model, when sum(xraw)==1
+        raw_preds <- predict(Train.m,mod.dat[c(Train_index),],args="raw")/sum(xraw)
         
         # Get the number of non-cero parameters (lambda) for each model
         # Read lambdas file
@@ -620,9 +618,8 @@ Auto_maxent<-function(
     xraw <- predict(null.maxent,mod.dat[obs_index_null==0,],args="raw") # FIX: background rows (was -c(obs_index_null==1), which only dropped row 1)
     
     # Standarize the predictions if the sum of the background raw predictinos is not close to 1
-    if(sum(xraw)!=1){
-      raw_preds <- predict(null.maxent,mod.dat[c(obs_index_null==1),],args="raw")/sum(xraw)
-    }
+    # FIX: always rescale (dividing by 1 is harmless); the old if() left raw_preds undefined, or stale from the previous model, when sum(xraw)==1
+    raw_preds <- predict(null.maxent,mod.dat[c(obs_index_null==1),],args="raw")/sum(xraw)
     
     # Read lambdas file
     rf <- read.table(file.path(rx, 'species.lambdas'), sep=',', fill=TRUE)
