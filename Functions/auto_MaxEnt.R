@@ -415,7 +415,7 @@ Auto_maxent<-function(
     
     # 4.1.b Run the model ----
     if(is.null(Mod.route)){
-      rx <- paste(tempdir(),paste(name.mod,w,sep="_"),sep="\\")
+      rx <- file.path(tempdir(),paste(name.mod,w,sep="_")) # FIX: portable path (was paste with a Windows-only backslash)
       
     }else{
       rx <- Mod.route 
@@ -603,7 +603,7 @@ Auto_maxent<-function(
     
     # Select the n best performing models to run and average the predictions
     # 6.1 Build a null model using a random sampling of the environment----
-    rx <- paste(tempdir(),paste(name.mod,"NULL_model",sep="_"),sep="\\")
+    rx <- file.path(tempdir(),paste(name.mod,"NULL_model",sep="_")) # FIX: portable path (was paste with a Windows-only backslash)
     
     rx %>% dir.create(showWarnings = FALSE,recursive = TRUE)
     obs_index_null<-rep(0,times=nrow(mod.dat))
