@@ -21,6 +21,7 @@ Auto_maxent<-function(
         prop_env = NULL, # [NUMERIC] 0-1 If n_bk==AUTO, the proportion of environmental area to sample
         type_bk = "Random", #[CHARACTER][Random,BwData,BwData_inv,EnvBK] Type of background sampling: Random = points are drawn at random from the study area; BwData = points are sampled from the study area based on a density kernell of the presence data; BwData_inv = points are sampled based on the inverse density kernell of the presence data; EnvBK = points are sampled based on a density kernel build using the first two Principal Components of a PCA build with the environmental data 
         Test_n = 30, # [NUMERIC] values between 0-100, percentage of data separated for testing purposes
+        block_eval = FALSE, # [LOGICAL] NEW: also evaluate every model on four spatial blocks (Block_evaluation.R). Each block is held out in turn; scores are added as block.AUC, block.Boyce and block.TSS.max. The random-split evaluation is unchanged
         world_pol = NULL, # [sf] Sf polygon used to refine the study area. The main intention is to remove areas that might fall into the Ocean or to precisely delimit/remove other areas.
         
         #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
@@ -238,6 +239,7 @@ Auto_maxent<-function(
     obs_index <- obs_index[dat.index]
     
     mod.dat <- mod.dat[dat.index,]
+    mod.xy <- st_coordinates(obs_sp)[dat.index,] # NEW (block_eval): coordinates of each row of mod.dat
   }
   
   # 2.2 Time coordination/matched ----
@@ -260,7 +262,8 @@ Auto_maxent<-function(
     # Select the time-period to run predictions
     obs_time <- xtabs(~raw.time$time_step) %>% as.data.frame()
     mod.dat <- raw.time[,!colnames(raw.time) %in% c("X","Y","ID.x","time_step","ID","presence")]
-    
+    mod.xy <- raw.time[,c("X","Y")] # NEW (block_eval): coordinates of each row of mod.dat
+
     #
     x.tt <- raw.time[nrow(raw.time),"time_step"] ; x.tt<-x.tt %>% strsplit(split=":")
     
@@ -317,6 +320,7 @@ Auto_maxent<-function(
       
       obs_index <- obs_sp$presence %>% st_drop_geometry()
       mod.dat <- pred.dat[[names(pred.dat) %in% vars_s]] %>% terra::extract(obs_sp %>% vect(),ID=F)
+      mod.xy <- st_coordinates(obs_sp) # NEW (block_eval): coordinates of each row of mod.dat
     }
   }else{
     vars_s <- names(pred.dat) %>% unique()
@@ -347,8 +351,15 @@ Auto_maxent<-function(
     n.m<-nrow(supress_features)
   }
   gc()
-  
-  # 4.1 Run the different models----  
+
+  # 4.0 NEW (block_eval): assign every presence and background row to one of four spatial blocks ----
+  if(block_eval == TRUE){
+    block_groups <- spatial_blocks(xy = mod.xy, presence = obs_index)
+    print("Spatial blocks (presences per block):")
+    print(table(block_groups[obs_index == 1]))
+  }
+
+  # 4.1 Run the different models----
   set.seed(seed.r)
   if(return.all == TRUE)  mod_performance <- list()
     
@@ -462,7 +473,13 @@ Auto_maxent<-function(
     # Check model performance----
     cbi <- boyce_index(pred = terra::predict(object=pred.dat,model=Train.m,na.rm=T,wopt=list(tempdir=tempdir())),obs=y_points[Test_index,] %>% st_coordinates())
     gc() ; gc()
-    
+
+    # 5.2.b NEW (block_eval): refit on three spatial blocks, test on the fourth, for each block in turn ----
+    if(block_eval == TRUE){
+      block_scores <- block_evaluate(x = mod.dat, p = obs_index, blocks = block_groups,
+                                     args = argsMX, path_root = rx)
+    }
+
     # 5.3 Built the table to produce the AIC values----
     if(mod.select==TRUE){
       if(w==1){
@@ -555,7 +572,14 @@ Auto_maxent<-function(
                          TSS.mean.TEST = TSS.mean.TEST,
                          TSS.max.TEST = TSS.max.TEST,
                          C.Boyce = cbi$Boyce)
-    
+
+    # NEW (block_eval): add the spatial block scores (mean of the four held-out blocks)
+    if(block_eval == TRUE){
+      y.data$block.AUC     <- block_scores$mean[["AUC"]]
+      y.data$block.Boyce   <- block_scores$mean[["Boyce"]]
+      y.data$block.TSS.max <- block_scores$mean[["TSS.max"]]
+    }
+
     # Create the data.frame
     if(w==1){
       mod.params <- y.data
@@ -693,7 +717,8 @@ Auto_maxent<-function(
              bk.points=if(time_macth == FALSE){bk_points}else{raw.time[raw.time$presence==0,colnames(raw.time)%in%c("X","Y")]},
              mod.preds=preds,
              avr.preds=comb.pred,
-             detailled_performance = mod_performance)
+             detailled_performance = mod_performance,
+             block.groups = if(block_eval == TRUE){data.frame(X = mod.xy[,1], Y = mod.xy[,2], presence = obs_index, block = block_groups)}else{NULL}) # NEW (block_eval): coordinates, presence and block of each row of mod.data
     
     return(xp)
   }else{
