@@ -19,7 +19,7 @@ backgroundPOINTS<-function(presence, # [sf points] distribution points of the sp
    pack<-c("dplyr","MASS","sf","classInt","terra","raptr")
    
       new.packages <- pack[!(pack %in% installed.packages()[,"Package"])]
-      if(length(pack)) install.packages(new.packages)
+      if(length(new.packages)) install.packages(new.packages) # FIX: test the missing packages (was length(pack), always TRUE)
       
       lapply(pack,require,character.only=TRUE)
       rm(pack,new.packages)
