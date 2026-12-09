@@ -1,6 +1,6 @@
 # AutoMaxent: design note on null tests, spatial validation and data sources
 
-*Status: design proposal, December 2026. No code has yet been changed. This note should be agreed before implementation begins, and implementation should start from the latest version of the repository.*
+*Status: agreed design, December 2026; revised 9 December 2026. The pipeline continues to use `dismo::maxent`; the proposed migration to `maxnet` has been withdrawn (section 2.1). Changes are made in the fork icldwr97/AutoMaxent, as optional sections added to the existing, human-checked code rather than as rewrites of it.*
 
 ---
 
@@ -16,15 +16,17 @@ The proposals below aim to make that question answerable for every species, and 
 
 ## 2. Agreed changes
 
-### 2.1 Replace `dismo::maxent` with `maxnet`
+### 2.1 The model engine is unchanged
 
-`maxnet` (Phillips et al. 2017) fits the MaxEnt model through `glmnet` in R and removes the dependency on Java and `rJava`, which is fragile on personal machines and on clusters. ENMeval 2 (Kass et al. 2021) supports `maxnet` directly and already provides spatial partitions, AICc, the continuous Boyce index and parallel tuning. Wrapping ENMeval 2, rather than maintaining the bespoke tuning loop in `auto_MaxEnt.R`, is likely to be the simpler route and should be evaluated first.
+A migration from `dismo::maxent` to `maxnet`, wrapped in ENMeval 2, was proposed and has been withdrawn. A one-species prototype (commit 5271266, not kept as a branch) showed that ENMeval and the existing tuning loop produce identical prediction maps, AUC, Boyce indices and chosen model, so the migration would bring no gain in the models themselves, while replacing code that has been written and checked by hand. The dependency on Java, which was the main practical argument for `maxnet`, is easily met on personal machines. The pipeline therefore retains `dismo::maxent`, and every new component in this note is added as an optional section that leaves the existing behaviour unchanged when switched off. A change of engine would be reconsidered only if a specific case required it, for example a cluster on which Java cannot be installed.
 
-### 2.2 Spatial block cross-validation
+### 2.2 Spatial block cross-validation (implemented)
 
-A new argument, `partition = c("random", "block", "checkerboard")`, will control how presences and background points are split into training and test sets (ENMeval `get.block`, `get.checkerboard`; Radosavljevic & Anderson 2014; Roberts et al. 2017). Background points are split into the same spatial units as presences. `"random"` remains the default so that existing results are reproducible.
+An optional argument, `block_eval = TRUE`, adds a spatial block evaluation to `Auto_maxent()` (functions in `Functions/Block_evaluation.R`). Presences are divided at their median latitude, and each half at its own median longitude, giving four blocks of equal presence count (the `get.block` scheme of ENMeval; Radosavljevic & Anderson 2014; Roberts et al. 2017); background points are assigned to blocks by the same boundaries. Each candidate model is refitted four times with one block withheld, and its mean AUC, Boyce index and maximum TSS on the withheld blocks are reported as `block.AUC`, `block.Boyce` and `block.TSS.max` alongside the existing random-split scores. Model selection is unchanged, so existing results remain reproducible. A checkerboard partition is not implemented.
 
-*Figure:* a map of the partitions, and a scatter plot of each candidate model's score under random partitioning against its score under block partitioning.
+For the example species (*Microtus subterraneus*, eight models), mean AUC fell from 0.84 under the random split to 0.63 under blocks, and the mean Boyce index from 0.98 to 0.54. The ranking of models also changed: the model with the lowest random-split AUC had the highest block AUC. The check is in `prototypes/block_eval_check/`.
+
+*Figures:* a map of the blocks, and a scatter plot of each candidate model's score under random partitioning against its score under block partitioning.
 
 ---
 
@@ -138,29 +140,32 @@ PREDICTS also provides a stronger criterion for the null test: whether the real 
 ## 7. Restructuring for clusters and parallel use
 
 - One species per function call, returning a compact object, with a separate driver script that accepts a cluster array index (e.g. SLURM).
-- Parallelism over species, surrogates and candidate settings, using `future`/`furrr` or ENMeval's built-in options rather than MaxEnt's Java threads.
+- Parallelism over species, surrogates and candidate settings, using `future`/`furrr` across R processes, each running its own MaxEnt fit.
 - Removal of in-function package installation; dependencies declared once.
 
-### Issues identified in the current code
+### Issues identified in the current code (fixed)
 
-These should be fixed whichever route is chosen.
+Each was corrected in a separate commit, marked `# FIX` in the code.
 
-- `auto_MaxEnt.R`, section 6.1.2: `mod.dat[-c(obs_index_null==1),]` converts a logical vector to 0 and −1 and therefore removes only the first row; the null model's background still contains its own presences.
-- `raw_preds` is defined only when the background predictions do not sum exactly to 1, so AICc may be computed from a stale or undefined object.
-- Model folders are built with `paste(..., sep = "\\")`, which produces invalid paths on macOS and Linux, including most clusters.
-- Model evaluation uses a random hold-out only (addressed by section 2.2).
+- `auto_MaxEnt.R`, section 6.1.2: `mod.dat[-c(obs_index_null==1),]` converted a logical vector to 0 and −1 and therefore removed only the first row, so the null model's background contained its own presences.
+- `raw_preds` was defined only when the background predictions did not sum exactly to 1, so AICc could be computed from a stale or undefined object.
+- Model folders were built with `paste(..., sep = "\\")`, which produces invalid paths on macOS and Linux, including most clusters.
+- `backgroundPOINTS()` called `install.packages()` on every run, which stops a script run without a CRAN mirror.
+- Background points were drawn before the seed `seed.r` was set, so identical calls gave different models. The seed now also governs background sampling.
+
+A comparison of the code before and after the first four fixes, on the same data and seed, gave identical AICc for every fitted model and a changed AICc for the null model only, as expected (`prototypes/bugfix_check/`). Model evaluation on a random hold-out alone is addressed by section 2.2.
 
 ---
 
 ## 8. Proposed order of work
 
-1. Update the local repository to the latest version.
-2. Migrate to `maxnet`, preferably by wrapping ENMeval 2, and fix the issues listed in section 7.
-3. Add spatial partitioning (section 2.2).
+1. ~~Update the local repository to the latest version.~~ Done: the fork was taken from the latest upstream version.
+2. ~~Fix the issues listed in section 7.~~ Done.
+3. ~~Add spatial block evaluation (section 2.2).~~ Done, as an optional section.
 4. Build the null ladder (section 3) and test it on simulated species with known niches.
 5. Write the GBIF downloader and target-group background (section 4).
 6. Add the knowledge-versus-fit test (section 5), reported only, and PREDICTS validation (section 6); test on simulated species whether knee selection should become an option.
-7. Restructure for cluster use (section 7), if not already achieved through step 2.
+7. Restructure for cluster use (section 7).
 
 ## 9. Open questions
 
@@ -181,10 +186,8 @@ These should be fixed whichever route is chosen.
 - Hudson, L. N. et al. (2017) The database of the PREDICTS project. *Ecology and Evolution*, 7, 145–188.
 - Isaac, N. J. B. et al. (2014) Statistics for citizen science: extracting signals of change from noisy ecological data. *Methods in Ecology and Evolution*, 5, 1052–1060.
 - Jung, M. et al. (2020) A global map of terrestrial habitat types. *Scientific Data*, 7, 256.
-- Kass, J. M. et al. (2021) ENMeval 2.0. *Methods in Ecology and Evolution*, 12, 1602–1608.
 - Lumbierres, M. et al. (2022) Translating habitat class to land cover to map area of habitat of terrestrial vertebrates. *Conservation Biology*, 36, e13851.
 - Phillips, S. J. et al. (2009) Sample selection bias and presence-only distribution models. *Ecological Applications*, 19, 181–197.
-- Phillips, S. J. et al. (2017) Opening the black box: an open-source release of Maxent. *Ecography*, 40, 887–893.
 - Radosavljevic, A. & Anderson, R. P. (2014) Making better Maxent models of species distributions. *Journal of Biogeography*, 41, 629–643.
 - Roberts, D. R. et al. (2017) Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40, 913–929.
 - Schreiber, T. & Schmitz, A. (1996) Improved surrogate data for nonlinearity tests. *Physical Review Letters*, 77, 635–638.
