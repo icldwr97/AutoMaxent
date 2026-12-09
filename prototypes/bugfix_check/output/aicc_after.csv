@@ -1,0 +1,10 @@
+"model.id","ncoefs","logOdds","AICc","valid","run","selected"
+"Microtus subterraneus_1",7,-12511.6574933225,25037.388333076,TRUE,"after",FALSE
+"Microtus subterraneus_2",24,-12327.7826241266,24704.3599502399,TRUE,"after",FALSE
+"Microtus subterraneus_3",8,-12520.2254704049,25056.545305161,TRUE,"after",FALSE
+"Microtus subterraneus_4",14,-12433.2746856688,24894.8256871271,TRUE,"after",FALSE
+"Microtus subterraneus_5",127,-11665.4219088958,23607.9511383317,TRUE,"after",TRUE
+"Microtus subterraneus_6",24,-12327.7826241266,24704.3599502399,TRUE,"after",FALSE
+"Microtus subterraneus_7",63,-12054.4619994391,24240.4059839224,TRUE,"after",TRUE
+"Microtus subterraneus_8",38,-12191.2019833333,24460.3852500891,TRUE,"after",TRUE
+"NULL_mod",14,-20172.3100590234,40372.8130440919,TRUE,"after",FALSE
