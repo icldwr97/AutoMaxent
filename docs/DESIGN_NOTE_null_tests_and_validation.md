@@ -28,7 +28,7 @@ For the example species (*Microtus subterraneus*, eight models), mean AUC fell f
 
 *Figures:* a map of the blocks, and a scatter plot of each candidate model's score under random partitioning against its score under block partitioning.
 
-### 2.3 Environmental similarity between blocks (planned)
+### 2.3 Environmental similarity between blocks (prototyped; results in section 3.5)
 
 A low block score has two possible causes that the score alone cannot separate: the held-out block may lie in genuinely novel environmental conditions, so that any model must extrapolate, or the model may have learnt spatial structure that does not transfer. The second indicates mechanical interpolation; the first does not. Because the covariates are correlated, similarity is measured in the space of the first two principal components of the covariates over the study area. Two quantities are reported for each block: the coverage of the held-out block's environment by that of the training blocks, and the overlap of the presences of each block in principal-component space (Schoener's *D*; the niche equivalency framework of Broennimann et al. 2012). If a model captures the species' ecology, presences should occupy the same region of environmental space in every block, and block scores should fall only where the held-out environment is novel. A fall in score without environmental novelty points to interpolation. These quantities require no further model fitting and will be added to the existing `block_eval` section.
 
@@ -75,6 +75,25 @@ Null A is the closest analogue of the experiment of Fourcade et al. and is the p
 - Displacement and rotation should be carried out in a projected coordinate system, with rejection of placements that fall outside the study area.
 - The number of surrogates (perhaps 99) multiplied by the number of candidate settings makes this the most expensive step. It is embarrassingly parallel and is the main reason for the restructuring in section 7.
 - The behaviour of all nulls should first be checked on simulated species with a known niche, so that the expected outcome is established before real data are used.
+
+### 3.5 Results on simulated species
+
+The nulls were tested on five virtual species, each with a Gaussian response to annual mean temperature (bio1, width 1.5 °C) and precipitation seasonality (bio15, width 6 %), with optima drawn near the European medians so that the niche is independent of recording effort. Each species was recorded 300 times evenly and 300 times with tenfold effort in western Europe, giving ten runs. The pipeline retained both true variables in every run. Its prediction matched the true suitability closely under even recording (Spearman 0.96–0.98) and less closely under biased recording (0.82–0.92). Scripts and outputs are in `prototypes/null_ladder/` (`05_replicates.R`, `06_short_shift.R`).
+
+**Spectrum-matched surrogates (null A).** Each run was tested against 49 surrogate sets. Sets with a Mantel correlation above 0.3 were excluded, leaving 34–40. The AUC under random and block partitioning, and the Boyce index under block partitioning, exceeded the surrogates (*p* ≤ 0.05) in all ten runs. The Boyce index under random partitioning did so in one run only, and then by a margin of 0.001: surrogate layers score 0.95–0.98 on this statistic, more than the real layers. The statistic on which the pipeline filters models therefore cannot distinguish real covariates from random ones. The margin over the surrogates was slightly larger under even recording (by 0.03 on average, in three or four of five species), which is too small to rely on. The biased models matched the truth less well, and no margin detected this loss.
+
+**Environmental similarity between blocks.** The four latitude–longitude blocks share little climate (Schoener's *D* between background densities 0.13–0.45), so block cross-validation over Europe is here largely a test of extrapolation. The occupancy-corrected overlap of presences between blocks (niche *D*, within shared climate) was higher with real than with surrogate layers in all ten runs, but significantly so in only three, all evenly recorded. It points in the expected direction but is too weak to serve as a test for a single species.
+
+**Short displacements (null B).** Each set of records was moved 5, 10, 25, 50 and 100 km, either rigidly in one direction or with each record jittered in its own direction (ten sets per distance), and refitted with the selected settings. Both true covariates retain half their spatial correlation out to 305–375 km, so every displacement is small relative to the scale of the climate gradients. Four results follow.
+
+1. The Boyce index under random partitioning is unaffected by displacement (0.93 to 0.90 under even recording, 0.95 to 0.93 under biased recording, at 100 km). It does not depend on where the records lie.
+2. The AUC under block partitioning declines steadily from 5–10 km onwards: from 0.81 to 0.75 at 25 km and 0.64–0.66 at 100 km under even recording, and from 0.83 to 0.80 and 0.68–0.72 under biased recording. Rigid shifts and jitter have almost identical effects, so the loss reflects the misalignment of records and environment, not the disruption of clustering.
+3. Under even recording the fitted niche is more robust than the scores: the match to the true suitability is unchanged to 25 km (0.95) and remains 0.86–0.90 at 100 km. Under biased recording it falls steadily (0.90, 0.85 at 25 km, 0.80 at 50 km, 0.67–0.69 at 100 km). The cause of this difference has not been established.
+4. The fitted optima drift with displacement. Under even recording the error in the bio1 optimum doubles from 0.46 °C to 0.9–1.1 °C at 25 km, about two-thirds of the niche width, and the error in the bio15 optimum rises from 2.1 % to 3.2–3.5 %.
+
+These virtual species were defined on 2.5-arc-minute cells (about 3 × 4.6 km in Europe), so fine-scale climatic variation carries real signal by construction, and the curves are a benchmark of how a model that does use that signal responds. For a real species the same curve is computed and compared with this benchmark: scores and response curves that remain flat over tens of kilometres indicate a model that is reading broad gradients, whose response curves should not be interpreted at a finer scale. The jitter curve, read at the coordinate precision of the records, indicates how far the fitted optima can be trusted given location error; for records with a precision of 10–25 km, a shift in the optimum of a third to two-thirds of the niche width is to be expected even under even recording.
+
+*Figures:* margins over surrogates for each species, paired by recording scheme (`fig12`); niche *D*, real against surrogate (`fig13`); scores against displacement distance (`fig14`); match to truth and error in the fitted optima against distance (`fig15`); response curves of one species as its records move (`fig16`); a map of real and displaced records (`fig17`).
 
 ---
 
@@ -167,7 +186,7 @@ A comparison of the code before and after the first four fixes, on the same data
 1. ~~Update the local repository to the latest version.~~ Done: the fork was taken from the latest upstream version.
 2. ~~Fix the issues listed in section 7.~~ Done.
 3. ~~Add spatial block evaluation (section 2.2).~~ Done, as an optional section.
-4. Build the null ladder (section 3) and test it on simulated species with known niches: (a) simulated species, done; (b) displacement null, first version done and redefined as short displacements; (c) spectrum-matched surrogates with dissimilarity checks; (d) environmental similarity between blocks (section 2.3); (e) the short-displacement curve; (f) nulls C and D.
+4. Build the null ladder (section 3) and test it on simulated species with known niches: (a) simulated species, done; (b) displacement null, first version done and redefined as short displacements; (c) spectrum-matched surrogates with dissimilarity checks, done; (d) environmental similarity between blocks (section 2.3), done; (e) the short-displacement curve, done (results for (c)–(e) on five replicate species in section 3.5); (f) nulls C and D.
 5. Write the GBIF downloader and target-group background (section 4).
 6. Add the knowledge-versus-fit test (section 5), reported only, and PREDICTS validation (section 6); test on simulated species whether knee selection should become an option.
 7. Restructure for cluster use (section 7).

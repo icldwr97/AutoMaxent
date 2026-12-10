@@ -125,4 +125,115 @@ score_point_set <- function(p_xy, # [matrix] presence coordinates, longitude / l
            block.Boyce  = unname(block_scores$mean["Boyce"])))
 }
 
+
+##~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~##
+#  Short displacements and jitter (design note, step 4e)       #
+##~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~##
+#
+# Why: a move of several hundred kilometres puts the records in another
+# climate, so the model will always change. The question that matters to
+# anyone reading response curves is narrower: over what distance does the
+# model depend on where the records exactly are? Two kinds of move, each at
+# a fixed distance (e.g. 5, 10, 25, 50, 100 km):
+#   - rigid shift: every record moves the same distance in the same direction,
+#     so the clustering of the records is kept exactly;
+#   - jitter: every record moves the same distance in its own random direction,
+#     as location error would move it.
+# Points that land off valid cells are dropped (shift) or redrawn (jitter).
+
+
+# c. Rigid shift of all points by a fixed distance in one random direction ----
+shift_points <- function(xy, # [matrix] presence coordinates, longitude / latitude
+                         valid, # [SpatRaster] one layer, non-NA where a point may land
+                         distance_km, # [NUMERIC] length of the shift
+                         min_keep = 0.8, # [NUMERIC] smallest share of points that must stay on valid cells
+                         crs_m = "EPSG:3035", # [CHARACTER] projected CRS in metres
+                         max_tries = 200 # [NUMERIC] directions tried before giving up
+                         ){
+
+  points_m <- sf::st_as_sf(data.frame(x = xy[, 1], y = xy[, 2]), coords = c("x", "y"), crs = 4326)
+  points_m <- sf::st_coordinates(sf::st_transform(points_m, crs_m))
+
+  for(try in 1:max_tries){
+
+    direction <- runif(1, 0, 2 * pi)
+    moved_m   <- sweep(points_m, 2, distance_km * 1000 * c(cos(direction), sin(direction)), "+")
+
+    moved <- sf::st_as_sf(data.frame(x = moved_m[, 1], y = moved_m[, 2]), coords = c("x", "y"), crs = crs_m)
+    moved <- sf::st_coordinates(sf::st_transform(moved, 4326))
+
+    landed  <- terra::extract(valid, data.frame(x = moved[, 1], y = moved[, 2]))[, names(valid)[1]]
+    on_land <- !is.na(landed)
+
+    if(mean(on_land) >= min_keep){
+      return(list(xy = moved[on_land, , drop = FALSE], kept = mean(on_land),
+                  direction_deg = direction * 180 / pi))
+    }
+  }
+
+  stop("No direction kept min_keep of the points; lower min_keep or distance_km")
+}
+
+
+# d. Jitter: each point moved a fixed distance in its own random direction ----
+jitter_points <- function(xy, # [matrix] presence coordinates, longitude / latitude
+                          valid, # [SpatRaster] one layer, non-NA where a point may land
+                          distance_km, # [NUMERIC] distance each point moves
+                          crs_m = "EPSG:3035", # [CHARACTER] projected CRS in metres
+                          max_redraws = 20 # [NUMERIC] new directions tried for a point that lands off valid cells
+                          ){
+
+  points_m <- sf::st_as_sf(data.frame(x = xy[, 1], y = xy[, 2]), coords = c("x", "y"), crs = 4326)
+  points_m <- sf::st_coordinates(sf::st_transform(points_m, crs_m))
+
+  moved   <- matrix(NA, nrow(points_m), 2)
+  to_move <- 1:nrow(points_m)
+
+  for(draw in 1:max_redraws){
+
+    direction <- runif(length(to_move), 0, 2 * pi)
+    new_m     <- points_m[to_move, , drop = FALSE] + distance_km * 1000 * cbind(cos(direction), sin(direction))
+
+    new_ll <- sf::st_as_sf(data.frame(x = new_m[, 1], y = new_m[, 2]), coords = c("x", "y"), crs = crs_m)
+    new_ll <- sf::st_coordinates(sf::st_transform(new_ll, 4326))
+
+    landed  <- terra::extract(valid, data.frame(x = new_ll[, 1], y = new_ll[, 2]))[, names(valid)[1]]
+    on_land <- !is.na(landed)
+
+    moved[to_move[on_land], ] <- new_ll[on_land, ]
+    to_move <- to_move[!on_land]
+    if(length(to_move) == 0) break
+  }
+
+  kept <- !is.na(moved[, 1])
+  return(list(xy = moved[kept, , drop = FALSE], kept = mean(kept)))
+}
+
+
+# e. Marginal response curves of a fitted model ----
+# Each variable is varied over the 1st-99th percentile of the background,
+# the others held at their background medians (as dismo::response does).
+# Curves are scaled to a maximum of 1 so they compare with a true response.
+response_curves <- function(model, # [MaxEnt] fitted dismo model
+                            bg_env, # [data.frame] environmental values at the background points
+                            variables, # [CHARACTER] variables to trace
+                            n_steps = 50 # [NUMERIC] points along each curve
+                            ){
+
+  medians <- as.data.frame(lapply(bg_env, median, na.rm = TRUE))
+  curves  <- list()
+
+  for(v in variables){
+    grid <- seq(quantile(bg_env[[v]], 0.01, na.rm = TRUE), quantile(bg_env[[v]], 0.99, na.rm = TRUE),
+                length.out = n_steps)
+    new_data      <- medians[rep(1, n_steps), , drop = FALSE]
+    new_data[[v]] <- grid
+
+    response <- dismo::predict(model, new_data)
+    curves[[v]] <- data.frame(variable = v, value = grid, response = response / max(response))
+  }
+
+  return(do.call(rbind, curves))
+}
+
 # End of the script
