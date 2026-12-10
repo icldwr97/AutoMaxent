@@ -28,6 +28,10 @@ For the example species (*Microtus subterraneus*, eight models), mean AUC fell f
 
 *Figures:* a map of the blocks, and a scatter plot of each candidate model's score under random partitioning against its score under block partitioning.
 
+### 2.3 Environmental similarity between blocks (planned)
+
+A low block score has two possible causes that the score alone cannot separate: the held-out block may lie in genuinely novel environmental conditions, so that any model must extrapolate, or the model may have learnt spatial structure that does not transfer. The second indicates mechanical interpolation; the first does not. Because the covariates are correlated, similarity is measured in the space of the first two principal components of the covariates over the study area. Two quantities are reported for each block: the coverage of the held-out block's environment by that of the training blocks, and the overlap of the presences of each block in principal-component space (Schoener's *D*; the niche equivalency framework of Broennimann et al. 2012). If a model captures the species' ecology, presences should occupy the same region of environmental space in every block, and block scores should fall only where the held-out environment is novel. A fall in score without environmental novelty points to interpolation. These quantities require no further model fitting and will be added to the existing `block_eval` section.
+
 ---
 
 ## 3. The null test (principal new component)
@@ -49,14 +53,15 @@ Each null preserves some properties of the data and destroys exactly one link. R
 | Null | Preserved | Destroyed | Question answered |
 |---|---|---|---|
 | **A. Spectrum-matched surrogates** (IAAFT; Theiler et al. 1992; Schreiber & Schmitz 1996) | Autocorrelation and marginal distribution of each layer; correlations between layers (same random phases applied to all layers) | Any real relationship between environment and species | What score does any environment with this spatial structure earn? |
-| **B. Rigid displacement of the points** (torus translation or rotation; Harms et al. 2001) | The environment exactly; the clustering of the point pattern | Alignment of points with the environment | Does the real placement of the records matter, given their clustering? Displacing points rather than maps avoids rotating land onto sea. |
+| **B. Short displacement of the points** (rigid shifts of increasing distance; cf. Harms et al. 2001) | The environment exactly; the clustering of the point pattern | Fine-scale alignment of points with the environment | Over what distance does the model depend on the exact position of the records? If scores and response curves are unchanged when every record is moved by tens of kilometres, the model is reproducing broad spatial structure, and its response curves are not evidence about the species at the scale at which they are usually interpreted. |
 | **C. Location only** | Points and background | Environment altogether (predictors are coordinates or spatial eigenvectors) | Does the environment add anything beyond where the records lie? (Bahn & McGill 2007) |
 | **D. Recording effort** | The pipeline | Species identity (model fitted to all records of the target group) | Is the model describing the species, or where its group is recorded? |
 
-Null B should replace the current random-scatter null in `Auto_maxent()`.
+Null A is the closest analogue of the experiment of Fourcade et al. and is the principal test. Null B was first implemented with displacements of several hundred kilometres. That version tests little: a range-wide set of records moved so far lies in different climatic conditions and will always yield a different model. It did show that the Boyce index under random partitioning barely separates real records from displaced ones (real 0.93–0.95 against a null 95th percentile of 0.96–0.97 for both simulated species), so that this statistic, which the pipeline uses to filter models, is largely earned by clustering alone. Null B is therefore redefined as a curve of score and response curves against displacement distance (for example 5, 10, 25, 50 and 100 km), interpreted against the range of spatial autocorrelation of each covariate. A complementary per-point jitter, scaled to coordinate precision, asks whether conclusions survive the uncertainty in the location of the records.
 
 ### 3.3 Quantities reported
 
+- **Dissimilarity of the surrogates:** random surrogates can resemble the real layers by chance, and spatially smooth surfaces make large chance correlations likely. Each surrogate set is therefore checked in two ways: the cell-by-cell correlation of each surrogate layer with its real counterpart, and a Mantel correlation between the distances among the presence records in principal-component space computed from the real layers and from the surrogates. The second is the more relevant: a high value means that the surrogates arrange the records in environmental space much as the real environment does, and so are too close to the real layers to serve as a null. Surrogate sets above a threshold fixed in advance (Mantel *r* > 0.3) are flagged, and results are reported with and without them.
 - **Real signal:** the real model's score minus the upper (e.g. 95th) percentile of the surrogate scores (null A), reported for AUC, TSS and the Boyce index, with an empirical p-value.
 - **Autocorrelation inflation:** the surrogate scores under random partitioning minus those under block partitioning. Surrogates should collapse under block partitioning; the size of the collapse measures how much of a random-partition score reflects autocorrelation alone. This reproduces the central result of Fourcade et al. for each species individually.
 - **Variable-level importance:** each predictor replaced in turn by its own surrogate while the others remain real. A predictor justifies its inclusion only if it outperforms a matched random layer.
@@ -162,7 +167,7 @@ A comparison of the code before and after the first four fixes, on the same data
 1. ~~Update the local repository to the latest version.~~ Done: the fork was taken from the latest upstream version.
 2. ~~Fix the issues listed in section 7.~~ Done.
 3. ~~Add spatial block evaluation (section 2.2).~~ Done, as an optional section.
-4. Build the null ladder (section 3) and test it on simulated species with known niches.
+4. Build the null ladder (section 3) and test it on simulated species with known niches: (a) simulated species, done; (b) displacement null, first version done and redefined as short displacements; (c) spectrum-matched surrogates with dissimilarity checks; (d) environmental similarity between blocks (section 2.3); (e) the short-displacement curve; (f) nulls C and D.
 5. Write the GBIF downloader and target-group background (section 4).
 6. Add the knowledge-versus-fit test (section 5), reported only, and PREDICTS validation (section 6); test on simulated species whether knee selection should become an option.
 7. Restructure for cluster use (section 7).
@@ -180,6 +185,7 @@ A comparison of the code before and after the first four fixes, on the same data
 ## References
 
 - Bahn, V. & McGill, B. J. (2007) Can niche-based distribution models outperform spatial interpolation? *Global Ecology and Biogeography*, 16, 733–742.
+- Broennimann, O. et al. (2012) Measuring ecological niche overlap from occurrence and spatial environmental data. *Global Ecology and Biogeography*, 21, 481–497.
 - Fourcade, Y., Besnard, A. G. & Secondi, J. (2018; online 2017) Paintings predict the distribution of species, or the challenge of selecting environmental predictors and evaluation statistics. *Global Ecology and Biogeography*, 27, 245–256.
 - Harms, K. E., Condit, R., Hubbell, S. P. & Foster, R. B. (2001) Habitat associations of trees and shrubs in a 50-ha neotropical forest plot. *Journal of Ecology*, 89, 947–959.
 - Hudson, L. N. et al. (2014) The PREDICTS database. *Ecology and Evolution*, 4, 4701–4735.
