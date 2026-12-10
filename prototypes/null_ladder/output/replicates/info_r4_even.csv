@@ -1,0 +1,2 @@
+"replicate","temp_optimum","season_optimum","prevalence","suitability_effort_10","suitability_effort_1","share_west_even","share_west_biased","scheme","cor_with_truth","best_model","true_vars_kept","variables"
+4,8.28943933895789,27.0080863442272,0.206321045733394,0.254705715403592,0.191713835602604,0.25,0.796666666666667,"even",0.975797675290692,"virtual_r4_even_7",TRUE,"wc2.1_2.5m_bio_1 wc2.1_2.5m_bio_15 wc2.1_2.5m_bio_19 wc2.1_2.5m_bio_2 wc2.1_2.5m_bio_4 wc2.1_2.5m_bio_8"
