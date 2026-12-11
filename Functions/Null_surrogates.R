@@ -30,7 +30,7 @@
 #
 # Dissimilarity checks (design note, section 3.3) are in surrogate_checks().
 #
-# Not yet wired into Auto_maxent(); tested in prototypes/null_ladder/.
+# Not yet wired into Auto_maxent(); tested in the analysis repository icldwr97/automaxent-null-tests.
 
 
 # a. Fill NA cells from coarser versions of the same layer ----

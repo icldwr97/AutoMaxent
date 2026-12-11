@@ -23,7 +23,7 @@
 #   4. Fit the same MaxEnt settings to the displaced points and the real
 #      background, and score them exactly as the real points are scored.
 #
-# Not yet wired into Auto_maxent(); tested in prototypes/null_ladder/.
+# Not yet wired into Auto_maxent(); tested in the analysis repository icldwr97/automaxent-null-tests.
 
 
 # a. One random rigid displacement of a set of points ----

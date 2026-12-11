@@ -13,7 +13,7 @@
 #      If that model predicts the species' own records as well as the
 #      species model does, the species model is largely a map of effort.
 #
-# Not yet wired into Auto_maxent(); tested in prototypes/null_ladder/.
+# Not yet wired into Auto_maxent(); tested in the analysis repository icldwr97/automaxent-null-tests.
 
 
 # a. Longitude and latitude as predictor layers ----

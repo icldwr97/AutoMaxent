@@ -33,7 +33,7 @@
 #             shared climate, i.e. how much of the block niche_D describes.
 #
 # D runs from 0 (no overlap) to 1 (identical). No model fitting is needed.
-# Not yet wired into Auto_maxent(); tested in prototypes/null_ladder/.
+# Not yet wired into Auto_maxent(); tested in the analysis repository icldwr97/automaxent-null-tests.
 
 
 # a. First two PCs of the covariates, fitted on the background points ----
