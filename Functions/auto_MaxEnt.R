@@ -22,6 +22,8 @@ Auto_maxent<-function(
         type_bk = "Random", #[CHARACTER][Random,BwData,BwData_inv,EnvBK] Type of background sampling: Random = points are drawn at random from the study area; BwData = points are sampled from the study area based on a density kernell of the presence data; BwData_inv = points are sampled based on the inverse density kernell of the presence data; EnvBK = points are sampled based on a density kernel build using the first two Principal Components of a PCA build with the environmental data 
         Test_n = 30, # [NUMERIC] values between 0-100, percentage of data separated for testing purposes
         block_eval = FALSE, # [LOGICAL] NEW: also evaluate every model on four spatial blocks (Block_evaluation.R). Each block is held out in turn; scores are added as block.AUC, block.Boyce and block.TSS.max. The random-split evaluation is unchanged
+        null_eval = FALSE, # [LOGICAL] NEW: run the null tests (Null_tests.R) on the best model: fake layers, location only, short moves and, if null_group is given, the target group. Results are returned as null.tests. Needs return.all = TRUE; turns on block_eval. Slow: about 50 extra MaxEnt fits, each refitted on four blocks
+        null_group = NULL, # [sf/data.frame] NEW: optional records of the species' target group (related species recorded in the same way, the species itself excluded), with the coordinates in coords.p. Used only when null_eval = TRUE
         world_pol = NULL, # [sf] Sf polygon used to refine the study area. The main intention is to remove areas that might fall into the Ocean or to precisely delimit/remove other areas.
         
         #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
@@ -66,6 +68,13 @@ Auto_maxent<-function(
   lapply(list.of.packages,require,character.only=TRUE)
   rm(list.of.packages,new.packages)
   
+  # NEW (null_eval): the null tests need the spatial blocks and the full return object
+  if(null_eval == TRUE){
+    if(return.all == FALSE | time_macth == TRUE) stop("null_eval = TRUE needs return.all = TRUE and time_macth = FALSE")
+    if(!exists("null_tests")) stop("null_eval = TRUE needs Functions/Null_tests.R and the other Null_*.R files to be sourced")
+    block_eval <- TRUE
+  }
+
   # Some adjustments for the spatial calcualtions
   sf::sf_use_s2(FALSE)
   
@@ -718,6 +727,15 @@ Auto_maxent<-function(
              detailled_performance = mod_performance,
              block.groups = if(block_eval == TRUE){data.frame(X = mod.xy[,1], Y = mod.xy[,2], presence = obs_index, block = block_groups)}else{NULL}) # NEW (block_eval): coordinates, presence and block of each row of mod.data
     
+    # NEW (null_eval): run the null tests on the best model and add them to the return object
+    if(null_eval == TRUE){
+      group_xy <- NULL
+      if(!is.null(null_group)){
+        group_xy <- if(inherits(null_group, "sf")){st_coordinates(null_group)}else{as.matrix(null_group[, coords.p])}
+      }
+      xp$null.tests <- null_tests(fit = xp, predictors = pred.dat, group_xy = group_xy, seed = seed.r)
+    }
+
     return(xp)
   }else{
     return(models)

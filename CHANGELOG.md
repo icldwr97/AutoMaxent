@@ -24,9 +24,24 @@ A before-and-after comparison of the first four fixes on the same data and seed 
 | File | What it adds | Used by `Auto_maxent()`? |
 |---|---|---|
 | `Block_evaluation.R` | Four spatial blocks (median latitude, then median longitude); each held out in turn; AUC, Boyce and TSS per block | Yes, with `block_eval = TRUE` (default `FALSE`) |
-| `Block_environment.R` | Environmental similarity between blocks: overlap of background climate (env_D) and occupancy-corrected niche overlap of presences (niche_D) in the space of two principal components | Not yet |
-| `Null_surrogates.R` | Fake covariates: multivariate IAAFT surrogates that keep each layer's distribution, spatial autocorrelation and cross-correlation; dissimilarity checks against the real layers | Not yet |
-| `Null_displacement.R` | Rigid displacement, short shifts and jitter of the records; scoring of any point set with fixed MaxEnt settings; response curves | Not yet |
-| `Null_location_effort.R` | Location-only covariates (longitude, latitude) and the target-group (recording-effort) model | Not yet |
+| `Block_environment.R` | Environmental similarity between blocks: overlap of background climate (env_D) and occupancy-corrected niche overlap of presences (niche_D) in the space of two principal components | Through `null_eval` (via `Null_tests.R`) |
+| `Null_surrogates.R` | Fake covariates: multivariate IAAFT surrogates that keep each layer's distribution, spatial autocorrelation and cross-correlation; dissimilarity checks against the real layers | Through `null_eval` |
+| `Null_displacement.R` | Rigid displacement, short shifts and jitter of the records; scoring of any point set with fixed MaxEnt settings; response curves | Through `null_eval` |
+| `Null_location_effort.R` | Location-only covariates (longitude, latitude) and the target-group (recording-effort) model | Through `null_eval` |
+| `Null_tests.R` | `null_tests()`: the whole ladder on the best model by AICc: fake layers (drawn until 19 usable sets are scored), location only, short moves (5, 25 and 100 km) and, if records of a target group are given, the target group; returns a summary table with one row per score | Yes, with `null_eval = TRUE` (default `FALSE`) and optionally `null_group` |
 
-The functions marked "not yet" are standalone. They will be connected to `Auto_maxent()` as further optional arguments, off by default, before the `v2.0` tag.
+All the new files must be sourced with the original ones. With `null_eval = TRUE`, `Auto_maxent()` also turns on `block_eval` and adds `null.tests` to its return object:
+
+- `summary`: for each score (AUC and Boyce, random split and blocks), the real value, the 95th percentile over fake layers, the margin and its *p*-value, the location-only value and the difference, and the loss when the records are moved 100 km;
+- `target_group`: the group model's AUC at the species' records against the species model's own AUC (if `null_group` is given);
+- `scores`, `block_env`: every scoring, and the environmental overlap of the blocks.
+
+How to read the summary (analysis repository, design note sections 3.5–3.6): a model with environmental signal has a positive block-AUC margin, a positive `env_minus_loc` for block AUC, a species AUC above the group AUC, and loses block AUC when moved. The random-split Boyce index, on which `use.boyce` filters, is high for almost every model and is not informative here. The tests add about 50 MaxEnt fits, each also refitted on four blocks.
+
+Example:
+
+```r
+fit <- Auto_maxent(presence_dat = records, predictors = layers,
+                   null_eval = TRUE, null_group = group_records)
+fit$null.tests$summary
+```
