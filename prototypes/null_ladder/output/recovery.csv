@@ -1,3 +1,0 @@
-"scenario","cor_with_truth","random_AUC","block_AUC","random_Boyce","block_Boyce","variables_kept","true_vars_kept"
-"even",0.97390529448494,0.832,0.791016676960544,0.947340426960545,0.930800469301314,"wc2.1_2.5m_bio_1 wc2.1_2.5m_bio_15 wc2.1_2.5m_bio_19 wc2.1_2.5m_bio_2 wc2.1_2.5m_bio_4 wc2.1_2.5m_bio_8",TRUE
-"biased",0.904788599221393,0.8545,0.837377244400763,0.917163716371637,0.883060507615459,"wc2.1_2.5m_bio_1 wc2.1_2.5m_bio_15 wc2.1_2.5m_bio_19 wc2.1_2.5m_bio_2 wc2.1_2.5m_bio_4 wc2.1_2.5m_bio_8",TRUE

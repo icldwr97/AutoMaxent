@@ -1,5 +1,7 @@
 # AutoMaxent
 
+> **AutoMaxent v2.0 (this fork).** Bug fixes, marked `# FIX`, and optional new sections, marked `# NEW`, added to Gonzalo Albaladejo's original code; see [CHANGELOG.md](CHANGELOG.md). Analyses using them are in [icldwr97/automaxent-null-tests](https://github.com/icldwr97/automaxent-null-tests).
+
 Rather than a formal package, **AutoMaxent** is a collection of functions that facilitate the general processing and generation of data for Species Distribution Modelling type analysis. Functions can be directly downloaded from this repository or loaded and stored in your **R** working environment folder using the following code:
 
 ```{r}
