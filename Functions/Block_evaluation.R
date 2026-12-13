@@ -111,11 +111,11 @@ block_evaluate <- function(x, # [data.frame] environmental values, one row per p
     fold_path <- file.path(path_root, paste0("block_", k))
     dir.create(fold_path, showWarnings = FALSE, recursive = TRUE)
 
-    fold_model <- dismo::maxent(x = x[train, ], p = p[train],
+    fold_model <- dismo::maxent(x = x[train, , drop = FALSE], p = p[train],   # FIX v2.0.1: keep a one-covariate table as a table
                                 args = args_block, path = fold_path)
 
-    pred_p  <- dismo::predict(fold_model, x[test & p == 1, ])
-    pred_bg <- dismo::predict(fold_model, x[test & p == 0, ])
+    pred_p  <- dismo::predict(fold_model, x[test & p == 1, , drop = FALSE])   # FIX v2.0.1
+    pred_bg <- dismo::predict(fold_model, x[test & p == 0, , drop = FALSE])   # FIX v2.0.1
 
     fold_results[[k]] <- data.frame(block      = k,
                                     n_presence = sum(test & p == 1),

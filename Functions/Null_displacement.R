@@ -107,10 +107,10 @@ score_point_set <- function(p_xy, # [matrix] presence coordinates, longitude / l
   split_path <- file.path(path_root, "random_split")
   dir.create(split_path, showWarnings = FALSE, recursive = TRUE)
 
-  split_model <- dismo::maxent(x = x[train, ], p = p[train], args = args_fixed, path = split_path)
+  split_model <- dismo::maxent(x = x[train, , drop = FALSE], p = p[train], args = args_fixed, path = split_path)   # FIX v2.0.1: keep a one-covariate table as a table
 
-  pred_test <- dismo::predict(split_model, x[test_p, ])
-  pred_bg   <- dismo::predict(split_model, x[p == 0, ])
+  pred_test <- dismo::predict(split_model, x[test_p, , drop = FALSE])   # FIX v2.0.1
+  pred_bg   <- dismo::predict(split_model, x[p == 0, , drop = FALSE])   # FIX v2.0.1
 
   unlink(split_path, recursive = TRUE, force = TRUE)
 

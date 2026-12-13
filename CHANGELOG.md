@@ -1,4 +1,4 @@
-# AutoMaxent v2.0 (fork icldwr97/AutoMaxent)
+# AutoMaxent v2.0.1 (fork icldwr97/AutoMaxent)
 
 This fork of [BioDivHealth/AutoMaxent](https://github.com/BioDivHealth/AutoMaxent) by Gonzalo Albaladejo keeps the original code and makes two kinds of change, each labelled where it occurs:
 
@@ -16,6 +16,7 @@ The analyses that use these additions (null tests on virtual and real species, f
 | c0075a3 | `auto_MaxEnt.R` | Model folders were built with `paste(..., sep = "\\")`, invalid on macOS and Linux | `file.path()` |
 | b9e44a5 | `BackgroundPOINTS.R` | `install.packages()` was called on every run, which stops a script without a CRAN mirror | Install only missing packages |
 | faebf7c | `auto_MaxEnt.R` (section 2) | Background points were drawn before `seed.r` was set, so identical calls gave different models | `set.seed(seed.r)` before background sampling |
+| v2.0.1 | `Block_evaluation.R`, `Null_displacement.R` | With a single covariate, `x[train, ]` dropped the one-column table to a vector and `dismo::maxent()` stopped with an error | `drop = FALSE` in the five row selections |
 
 A before-and-after comparison of the first four fixes on the same data and seed gave identical AICc for every model and a changed AICc for the null model only (analysis repository, `checks/bugfix_check/`).
 
