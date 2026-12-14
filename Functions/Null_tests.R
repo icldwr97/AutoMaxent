@@ -17,6 +17,17 @@
 #      a few kilometres? A flat curve means a model reading only broad
 #      gradients. (Null_displacement.R)
 #
+# NEW (v2.0.2), optional: a record-clustering check. When the records sit in
+# a few clusters, fake layers with the right spatial pattern score almost as
+# well as the real ones, so the fake-layer test can no longer tell them apart
+# (analysis repository, design note sections 3.7 and 3.8). The check reports
+# a clustering index: the median distance from each record to its nearest
+# neighbour, divided by the same for an equal number of background points
+# (median of 20 draws). Near 1 = as spread as the background; low = clustered.
+# Below the cut-off, the fake-layer result is flagged as uninformative.
+# The suggested cut-off, 0.27, comes from virtual species over Europe
+# (checks/clustering_check/ in the analysis repository); treat it as provisional.
+#
 # Every candidate is refitted with the same MaxEnt settings and scored in the
 # same way (score_point_set()), so the scores are directly comparable.
 #
@@ -36,7 +47,8 @@ null_tests <- function(fit, # [list] the return object of Auto_maxent(..., block
                        distances = c(5, 25, 100), # [NUMERIC] distances (km) for the short moves
                        n_shift = 3, # [NUMERIC] sets per distance and kind of move
                        mantel_cutoff = 0.3, # [NUMERIC] fake sets more similar to the real layers than this are not used
-                       seed = 1 # [NUMERIC] seed for the fake layers, splits and moves
+                       seed = 1, # [NUMERIC] seed for the fake layers, splits and moves
+                       clustering_cutoff = NULL # [NUMERIC] NEW (v2.0.2): optional cut-off for the record-clustering check (e.g. 0.27). NULL skips the check
                        ){
 
   set.seed(seed)
@@ -135,6 +147,16 @@ null_tests <- function(fit, # [list] the return object of Auto_maxent(..., block
     print("Null tests: target group done")
   }
 
+  # 5b. NEW (v2.0.2): record-clustering check, if a cut-off was given ----
+  clustering <- NULL
+  if(!is.null(clustering_cutoff)){
+    clustering <- record_clustering(p_xy, bg_xy, cutoff = clustering_cutoff)
+    if(!clustering$informative){
+      print(paste0("Null tests: records are clustered (index ", round(clustering$index, 2),
+                   ", below ", clustering_cutoff, "); the fake-layer result is uninformative"))
+    }
+  }
+
   unlink(work_dir, recursive = TRUE, force = TRUE)
 
   # 6. Summary: one row per score ----
@@ -169,7 +191,36 @@ null_tests <- function(fit, # [list] the return object of Auto_maxent(..., block
               block_env     = block_env, # [data.frame] env_D and niche_D for each block, real and fake
               n_fake_used   = nrow(fake_s),
               rigid_skipped = rigid_skipped,
+              clustering    = clustering, # [list] NEW (v2.0.2): index, cutoff, informative (NULL if no cut-off was given)
               settings      = best_args))
+}
+
+# NEW (v2.0.2): how clustered are the records, compared with the background? ----
+# The median nearest-neighbour distance of the records, divided by the same
+# for an equal number of background points (median of n_draw draws, so the
+# two are compared at the same sample size). Coordinates in longitude / latitude.
+record_clustering <- function(p_xy, # [matrix] longitude / latitude of the records
+                              bg_xy, # [matrix] longitude / latitude of the background points
+                              cutoff = 0.27, # [NUMERIC] below this, the fake-layer test is flagged as uninformative
+                              n_draw = 20 # [NUMERIC] background draws
+                              ){
+
+  nn_median <- function(xy){
+    d <- terra::distance(as.matrix(xy), as.matrix(xy), lonlat = TRUE) # metres
+    diag(d) <- Inf
+    median(apply(d, 1, min)) / 1000 # km
+  }
+
+  n_p    <- min(nrow(p_xy), nrow(bg_xy))
+  p_nn   <- nn_median(p_xy)
+  bg_nn  <- median(replicate(n_draw, nn_median(bg_xy[sample(nrow(bg_xy), n_p), , drop = FALSE])))
+  index  <- p_nn / bg_nn
+
+  return(list(index       = index, # [NUMERIC] near 1 = as spread as the background; low = clustered
+              records_nn_km = p_nn,
+              background_nn_km = bg_nn,
+              cutoff      = cutoff,
+              informative = index >= cutoff)) # [LOGICAL] FALSE = treat the fake-layer result as uninformative
 }
 
 # End of the script

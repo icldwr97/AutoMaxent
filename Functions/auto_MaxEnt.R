@@ -23,6 +23,7 @@ Auto_maxent<-function(
         Test_n = 30, # [NUMERIC] values between 0-100, percentage of data separated for testing purposes
         block_eval = FALSE, # [LOGICAL] NEW: also evaluate every model on four spatial blocks (Block_evaluation.R). Each block is held out in turn; scores are added as block.AUC, block.Boyce and block.TSS.max. The random-split evaluation is unchanged
         null_eval = FALSE, # [LOGICAL] NEW: run the null tests (Null_tests.R) on the best model: fake layers, location only, short moves and, if null_group is given, the target group. Results are returned as null.tests. Needs return.all = TRUE; turns on block_eval. Slow: about 50 extra MaxEnt fits, each refitted on four blocks
+        null_clustering = NULL, # [NUMERIC] NEW (v2.0.2): optional cut-off for the record-clustering check in the null tests, e.g. 0.27. NULL (default) skips the check. Used only when null_eval = TRUE
         null_group = NULL, # [sf/data.frame] NEW: optional records of the species' target group (related species recorded in the same way, the species itself excluded), with the coordinates in coords.p. Used only when null_eval = TRUE
         world_pol = NULL, # [sf] Sf polygon used to refine the study area. The main intention is to remove areas that might fall into the Ocean or to precisely delimit/remove other areas.
         
@@ -733,7 +734,8 @@ Auto_maxent<-function(
       if(!is.null(null_group)){
         group_xy <- if(inherits(null_group, "sf")){st_coordinates(null_group)}else{as.matrix(null_group[, coords.p])}
       }
-      xp$null.tests <- null_tests(fit = xp, predictors = pred.dat, group_xy = group_xy, seed = seed.r)
+      xp$null.tests <- null_tests(fit = xp, predictors = pred.dat, group_xy = group_xy, seed = seed.r,
+                                  clustering_cutoff = null_clustering) # NEW (v2.0.2): record-clustering check, off unless null_clustering is given
     }
 
     return(xp)
