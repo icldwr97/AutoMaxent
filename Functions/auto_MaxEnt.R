@@ -24,6 +24,7 @@ Auto_maxent<-function(
         block_eval = FALSE, # [LOGICAL] NEW: also evaluate every model on four spatial blocks (Block_evaluation.R). Each block is held out in turn; scores are added as block.AUC, block.Boyce and block.TSS.max. The random-split evaluation is unchanged
         null_eval = FALSE, # [LOGICAL] NEW: run the null tests (Null_tests.R) on the best model: fake layers, location only, short moves and, if null_group is given, the target group. Results are returned as null.tests. Needs return.all = TRUE; turns on block_eval. Slow: about 50 extra MaxEnt fits, each refitted on four blocks
         null_clustering = NULL, # [NUMERIC] NEW (v2.0.2): optional cut-off for the record-clustering check in the null tests, e.g. 0.27. NULL (default) skips the check. Used only when null_eval = TRUE
+        geo_check = FALSE, # [LOGICAL] NEW (v2.0.3): compare the climate model with spatial interpolation (the same settings on longitude and latitude only; Geography_check.R). Scores both on the same spatial blocks, returns both maps as geography, and prints a warning when climate does no better than interpolation. Draw the maps with plot_geography_check(). Needs return.all = TRUE; turns on block_eval. A few extra MaxEnt fits
         null_group = NULL, # [sf/data.frame] NEW: optional records of the species' target group (related species recorded in the same way, the species itself excluded), with the coordinates in coords.p. Used only when null_eval = TRUE
         world_pol = NULL, # [sf] Sf polygon used to refine the study area. The main intention is to remove areas that might fall into the Ocean or to precisely delimit/remove other areas.
         
@@ -69,6 +70,13 @@ Auto_maxent<-function(
   lapply(list.of.packages,require,character.only=TRUE)
   rm(list.of.packages,new.packages)
   
+  # NEW (v2.0.3, geo_check): the geography check needs the spatial blocks and the full return object
+  if(geo_check == TRUE){
+    if(return.all == FALSE | time_macth == TRUE) stop("geo_check = TRUE needs return.all = TRUE and time_macth = FALSE")
+    if(!exists("geography_check")) stop("geo_check = TRUE needs Functions/Geography_check.R, Null_location_effort.R and Null_displacement.R to be sourced")
+    block_eval <- TRUE
+  }
+
   # NEW (null_eval): the null tests need the spatial blocks and the full return object
   if(null_eval == TRUE){
     if(return.all == FALSE | time_macth == TRUE) stop("null_eval = TRUE needs return.all = TRUE and time_macth = FALSE")
@@ -736,6 +744,11 @@ Auto_maxent<-function(
       }
       xp$null.tests <- null_tests(fit = xp, predictors = pred.dat, group_xy = group_xy, seed = seed.r,
                                   clustering_cutoff = null_clustering) # NEW (v2.0.2): record-clustering check, off unless null_clustering is given
+    }
+
+    # NEW (v2.0.3, geo_check): climate against spatial interpolation, added to the return object
+    if(geo_check == TRUE){
+      xp$geography <- geography_check(fit = xp, predictors = pred.dat, seed = seed.r)
     }
 
     return(xp)

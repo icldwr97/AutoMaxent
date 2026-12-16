@@ -1,4 +1,4 @@
-# AutoMaxent v2.0.2 (fork icldwr97/AutoMaxent)
+# AutoMaxent v2.0.3 (fork icldwr97/AutoMaxent)
 
 This fork of [BioDivHealth/AutoMaxent](https://github.com/BioDivHealth/AutoMaxent) by Gonzalo Albaladejo keeps the original code and makes two kinds of change, each labelled where it occurs:
 
@@ -31,6 +31,7 @@ A before-and-after comparison of the first four fixes on the same data and seed 
 | `Null_location_effort.R` | Location-only covariates (longitude, latitude) and the target-group (recording-effort) model | Through `null_eval` |
 | `Null_tests.R` | `null_tests()`: the whole ladder on the best model by AICc: fake layers (drawn until 19 usable sets are scored), location only, short moves (5, 25 and 100 km) and, if records of a target group are given, the target group; returns a summary table with one row per score | Yes, with `null_eval = TRUE` (default `FALSE`) and optionally `null_group` |
 | `Null_tests.R` (v2.0.2) | `record_clustering()`: an optional check of how clustered the records are (median nearest-neighbour distance of the records over that of an equal number of background points). Below the cut-off the fake-layer result is flagged as uninformative, because clustered records let fake layers score almost as well as real ones. Provisional cut-off 0.27, from virtual species over Europe (analysis repository, `checks/clustering_check/`) | Yes, with `null_eval = TRUE` and `null_clustering = 0.27` (default `NULL`, no check) |
+| `Geography_check.R` (v2.0.3) | `geography_check()`: the climate model against spatial interpolation of the records (the same MaxEnt settings on longitude and latitude only). Scores both on the same four spatial blocks, maps both, reports the rank correlation between the two maps, and prints a plain warning when climate does no better than interpolation. `plot_geography_check()` draws the two maps side by side with the records. A quick, routine version of the location-only null (a few MaxEnt fits). Against a European herp atlas, interpolation predicted unsampled cells about as well as climate, and climate helped only for some species beyond the records (analysis repository, design note section 8.7) | Yes, with `geo_check = TRUE` (default `FALSE`) |
 
 All the new files must be sourced with the original ones. With `null_eval = TRUE`, `Auto_maxent()` also turns on `block_eval` and adds `null.tests` to its return object:
 
@@ -41,7 +42,14 @@ All the new files must be sourced with the original ones. With `null_eval = TRUE
 
 How to read the summary (analysis repository, design note sections 3.5–3.6): a model with environmental signal has a positive block-AUC margin, a positive `env_minus_loc` for block AUC, a species AUC above the group AUC, and loses block AUC when moved. The random-split Boyce index, on which `use.boyce` filters, is high for almost every model and is not informative here. The tests add about 50 MaxEnt fits, each also refitted on four blocks.
 
-Example:
+With `geo_check = TRUE` (v2.0.3), `Auto_maxent()` also turns on `block_eval` and adds `geography` to its return object: the median spatial-block AUC of the climate and interpolation models and their difference (`climate_gain`), the rank correlation between the two maps (`map_correlation`), `interpolation_as_good` (TRUE when the climate model does no better than interpolation), the warning text, and both maps. Spatial blocks hold out whole quarters of the study area, so interpolation must predict into areas without records; the check is therefore strict with interpolation, and a warning means the climate model could not beat it even there.
+
+```r
+fit <- Auto_maxent(presence_dat = records, predictors = layers, geo_check = TRUE)
+plot_geography_check(fit$geography, file = "geography_check.png")
+```
+
+Example of the null tests:
 
 ```r
 fit <- Auto_maxent(presence_dat = records, predictors = layers,
